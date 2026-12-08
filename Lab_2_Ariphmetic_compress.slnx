@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="Lab_2_Ariphmetic_compress/Lab_2_Ariphmetic_compress.vcxproj" />
+  <Project Path="Lab_2_Ariphmetic_compress/Lab_2_Ariphmetic_compress.vcxproj" Id="911fa1d3-1b2d-44a2-a5fd-c070f9f7791d" />
 </Solution>
