@@ -4,6 +4,10 @@
 #include <fstream>
 #define size_of_Tab 256
 #define size 256
+//#define first_quarter 16384
+//#define half 32768
+//#define third_quarter 49152
+//#define full 65535
 #define first_quarter 1'073'741'824
 #define half 2'147'483'648
 #define third_quarter 3'221'225'472
@@ -177,12 +181,12 @@ streampos write_Tab_to_file(ofstream& file, size_t* Tab, unsigned int Tab_size) 
         return -3;
     }
     unsigned char real_Tab_length = get_non_empty_Tab_elements_number(Tab, 256);
-    if (!file << real_Tab_length) {
+    if (!file.put(real_Tab_length)) {
         return -2;
     }
     for (int i = 0; i < Tab_size; i++) {
         if (Tab[i]) {
-            if (!(file << (unsigned char)i << Tab[i])) {
+            if (!(file.put((unsigned char)i)) || !file.write(reinterpret_cast<const char*>(&(Tab[i])), sizeof(Tab[i]))) {
                 return -2;
             }
             real_Tab_length++;
@@ -195,13 +199,13 @@ streampos read_Tab_from_file(ifstream& file, size_t* Tab, unsigned int Tab_size)
         return -3;
     }
     unsigned char real_Tab_length = 0;
-    if (!(file >> real_Tab_length)) {
+    if (!(file.get(reinterpret_cast<char&>(real_Tab_length)))) {
         return -2;
     }
     real_Tab_length++;
     unsigned char j = 0;
     for (int i = 0; i < real_Tab_length; i++) {
-        if (!(file >> j >> Tab[j])) {
+        if (!(file.get(reinterpret_cast<char&>(j))) || !file.read(reinterpret_cast<char*>(&(Tab[i])), sizeof(Tab[i]))) {
             return -2;
         }
     }
@@ -213,7 +217,7 @@ size_t fill_interval_Tab_from_frequencies_Tab(size_t* frequencies_Tab, unsigned 
         return 0;
     }
     if (!interval_Tab) {
-        interval_Tab_size = get_non_empty_Tab_elements_number(frequencies_Tab, frequencies_Tab_size);
+        interval_Tab_size = get_non_empty_Tab_elements_number(frequencies_Tab, frequencies_Tab_size) + 1;
         interval_Tab = create_Tab(interval_Tab_size);
         if (!interval_Tab) {
             return 0;
@@ -227,6 +231,7 @@ size_t fill_interval_Tab_from_frequencies_Tab(size_t* frequencies_Tab, unsigned 
     for (i = 1; i < interval_Tab_size; i++) {
         for (; !frequencies_Tab[j]; j++);
         interval_Tab[i] = interval_Tab[i - 1] + frequencies_Tab[j];
+        j++;
     }
     return interval_Tab[i - 1];
 }
@@ -235,9 +240,14 @@ unsigned int get_realative_index_for_symbol(size_t* frequencies_Tab, unsigned in
         return 0;
     }
     int j = 0;
-    for (int i = 0; i < frequencies_Tab_size && i != symbol; i++) {
+    bool is_input_symbol = 1;
+    for (int i = 0; i < frequencies_Tab_size && is_input_symbol; i++) {
         if (frequencies_Tab[i]) {
             j++;
+        }
+        if (i == symbol) {
+            is_input_symbol = 0;
+            continue;
         }
     }
     return j;
@@ -263,7 +273,8 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
     }
     write_bit_to_byte(bit, byte, current_position_into_byte);
     if (current_position_into_byte == 7) {
-        if (!(file << byte)) {
+        //if (!(file.put(byte))) {
+        if (!(file.put(byte))) {
             return -1;
         }
         current_position_into_byte = 0;
@@ -271,7 +282,8 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
     for (; bits_to_follow > 0; bits_to_follow--) {
         write_bit_to_byte(!bit, byte, current_position_into_byte);
         if (current_position_into_byte == 7) {
-            if (!(file << byte)) {
+            //if (!(file.put(byte))) {
+            if (!(file.put(byte))) {
                 return -1;
             }
             current_position_into_byte = 0;
@@ -320,7 +332,7 @@ int encode(const char* filepath, const char* filepath_new) {
         if (file_size < 0) {
             throw 0;
         }
-        if (!(file_new << file_size)) {
+        if (!file_new.write(reinterpret_cast<const char*>(&file_size), sizeof(file_size))) {
             throw 0;
         }
 
@@ -335,12 +347,10 @@ int encode(const char* filepath, const char* filepath_new) {
         if (delitel == 0) {
             throw 0;
         }
-        //for (int i = 0; i < interval_Tab_size; i++) {
-        //    cout << i << ' ' << interval_Tab[i] << endl;
-        //}
 
-        while (file >> symbol) {
+        while (file.get(reinterpret_cast<char&>(symbol))) {
             j = get_realative_index_for_symbol(frequencies_Tab, frequencies_Tab_size, symbol);
+
             l_current = l_previous + interval_Tab[j - 1] * (h_previous - l_previous + 1) / delitel;
             h_current = l_previous + interval_Tab[j] * (h_previous - l_previous + 1) / delitel - 1;
             flag = 1;
@@ -386,9 +396,9 @@ int encode(const char* filepath, const char* filepath_new) {
             if (is_error_with_function_for_file < 0) {
                 throw is_error_with_function_for_file;
             }
-            file_new.seekp(file_new_position_for_tail);
+            file_new_read.seekg(file_new_position_for_tail);
             byte = 0;
-            if (file_new_read >> byte) {
+            if (file_new_read.get(reinterpret_cast<char&>(byte))) {
                 throw 0;
             }
             tail_length = tail_length << 5;
@@ -401,7 +411,7 @@ int encode(const char* filepath, const char* filepath_new) {
                 throw is_error_with_function_for_file;
             }
             file_new.seekp(file_new_position_for_tail);
-            if (file_new << byte) {
+            if (!(file_new.put(byte))) {
                 throw 0;
             }
         }
