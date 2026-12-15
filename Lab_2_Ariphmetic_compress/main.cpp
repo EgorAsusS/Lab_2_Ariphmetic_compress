@@ -1,6 +1,4 @@
-#define _CRT_SECURE_NO_WARNINGS
 #include <iostream>
-#include <cstdio>
 #include <fstream>
 #define size_of_Tab 256
 #define size 256
@@ -37,9 +35,6 @@ void write_bit_to_byte(bool bit, unsigned char& byte, unsigned char& current_pos
 char read_bit_from_byte(unsigned char& byte, unsigned char& current_position_into_byte);
 char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_follow, unsigned char& byte, unsigned char& current_position_into_byte);
 char read_bit_from_file(ifstream& file, unsigned char& current_position_into_byte, unsigned char tail_length);
-
-int read_byte_from_position_into_file(ifstream& file, streampos file_position_for_writing, unsigned char byte, unsigned char shift = 0);
-int write_byte_to_position_into_file(ofstream& file, streampos file_position_for_writing, unsigned char byte, unsigned char shift = 0);
 
 int encode(const char* filepath, const char* filepath_new);
 int decode(const char* filepath, const char* filepath_new);
@@ -363,37 +358,6 @@ char read_bit_from_file(ifstream& file, unsigned char& current_position_into_byt
         file.seekg(-1, std::ios::cur);
     }
     return bit;
-}
-
-int read_byte_from_position_into_file(ifstream& file, streampos file_position_for_writing, unsigned char byte, unsigned char shift) {
-    streampos current_file_position = file.tellg();
-    if (current_file_position < 0) {
-        return -1;
-    }
-    file.seekg(file_position_for_writing);
-    if (shift) {
-        byte == byte >> shift;
-    }
-    if (!(file.get(reinterpret_cast<char&>(byte)))) {
-        return 0;
-    }
-    file.seekg(file_position_for_writing);
-    return 1;
-}
-int write_byte_to_position_into_file(ofstream& file, streampos file_position_for_writing, unsigned char byte, unsigned char shift) {
-    streampos current_file_position = file.tellp();
-    if (current_file_position < 0) {
-        return -1;
-    }
-    file.seekp(file_position_for_writing);
-    if (shift) {
-        byte == byte << shift;
-    }
-    if (!(file.put(byte))) {
-        return 0;
-    }
-    file.seekp(file_position_for_writing);
-    return 1;
 }
 
 
