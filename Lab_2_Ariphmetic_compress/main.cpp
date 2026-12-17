@@ -1,7 +1,7 @@
 #include <iostream>
 #include <fstream>
+#include <string>
 #define size_of_Tab 256
-#define size 256
 //#define first_quarter 16384
 //#define half 32768
 //#define third_quarter 49152
@@ -40,8 +40,39 @@ int encode(const char* filepath, const char* filepath_new);
 int decode(const char* filepath, const char* filepath_new);
 
 int main() {
-    encode("source_english_text.txt", "encode_english_text.txt");
-    decode("encode_english_text.txt", "decode_english_text.txt");
+    clock_t start = clock();
+    clock_t finish = clock();
+    string filenames[] = {
+        "254_symbols.txt",
+        "255_symbols.txt",
+        "256_symbols.txt",
+        "empty_file.txt",
+        "english_text.txt",
+        "russian_text.txt",
+        "similar_symbols.txt",
+        "tail_1.txt",
+        "tail_7.txt",
+        "two_symbols.txt",
+        "three_symbols.txt"
+    };
+    for (int i = 0; i < sizeof(filenames)/sizeof(string); i++) {
+        string _source = "source_" + filenames[i];
+        string _encode = "encode_" + filenames[i];
+        string _decode = "decode_" + filenames[i];
+        const char* _s = _source.c_str();
+        const char* _e = _encode.c_str();
+        const char* _d = _decode.c_str();
+        start = clock();
+        encode(_s, _e);
+        finish = clock();
+        cout << i + 1 << endl;
+        cout << "encode: " << (double)((finish - start) / 1000.0) << endl;
+        start = clock();
+        decode(_e, _d);
+        finish = clock();
+        cout << "decode: " << (double)((finish - start) / 1000.0) << endl;
+    }
+
     //int flag = 0;
     //char mode = 0;
     //char source[size] = { 0 };
@@ -65,13 +96,19 @@ int main() {
     //}
     return 1;
 }
+#define ERROR_OPEN_FILE -1
+#define ERROR_CLOSE_FILE -2
+#define ERROR_REMOVE_FILE -3
+#define ERROR_POSITION_INTO_FILE -4
+#define ERROR_PUT_TO_FILE -2
+#define ERROR_GET_FROM_FILE -2
 
 template <class stream_type> int close_file(stream_type& file) {
     try {
         file.close();
     }
     catch (...) {
-        return -2;
+        return ERROR_CLOSE_FILE;
     }
     return 1;
 }
@@ -81,25 +118,24 @@ template <class stream_type> int open_file(const char* filepath, stream_type& fi
     }
     file.open(filepath, mode);
     if (!file.is_open()) {
-        return -1;
+        return ERROR_OPEN_FILE;
     }
     if (file.fail()) {
         if (close_file(file) < 0) {
-            return -2;
+            return ERROR_CLOSE_FILE;
         }
-        return -1;
+        return ERROR_OPEN_FILE;
     }
     return 1;
 }
 
-
 streampos get_file_size(ifstream& file) {
     if (!file.is_open() || file.fail()) {
-        return -3;
+        return ERROR_OPEN_FILE;
     }
     streampos position_into_file = file.tellg();
     if (position_into_file < 0) {
-        return -1;
+        return ERROR_POSITION_INTO_FILE;
     }
     file.seekg(0, std::ios::end);
     streampos file_size = file.tellg();
@@ -108,11 +144,11 @@ streampos get_file_size(ifstream& file) {
 }
 streampos get_file_size(const char* filepath) {
     if (!filepath) {
-        return -1;
+        return -2;
     }
     ifstream file;
     if (open_file(filepath, file, ios::binary) < 0) {
-        return -1;
+        return ERROR_OPEN_FILE;
     }
     streampos file_size = get_file_size(file);
     return file_size;
@@ -149,7 +185,7 @@ unsigned int get_non_empty_Tab_elements_number(size_t*& Tab, unsigned int Tab_si
 
 int fill_frequencies_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int& Tab_size) {
     if (!file.is_open() || file.fail()) {
-        return -1;
+        return ERROR_OPEN_FILE;
     }
     if (!Tab) {
         Tab = create_Tab();
@@ -159,7 +195,7 @@ int fill_frequencies_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int& T
     }
     streampos file_begin = file.tellg();
     if (file_begin < 0) {
-        return -1;
+        return ERROR_POSITION_INTO_FILE;
     }
     char temp_symbol = 0;
     try {
@@ -172,8 +208,7 @@ int fill_frequencies_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int& T
     }
     catch (...) {
         delete_Tab(Tab);
-        file.close();
-        return -2;
+        return 0;
     }
     file.clear();
     file.seekg(file_begin);
@@ -184,15 +219,15 @@ streampos write_Tab_to_file(ofstream& file, size_t* Tab, unsigned int Tab_size) 
     if (!Tab || !file.is_open() || file.fail() || !Tab_size) {
         return -3;
     }
-    unsigned char real_Tab_length = get_non_empty_Tab_elements_number(Tab, 256);
+    unsigned int real_Tab_length = get_non_empty_Tab_elements_number(Tab, 256);
     real_Tab_length--;
-    if (!file.put(real_Tab_length)) {
-        return -2;
+    if (!file.put((unsigned char)real_Tab_length)) {
+        return ERROR_PUT_TO_FILE;
     }
     for (int i = 0; i < Tab_size; i++) {
         if (Tab[i]) {
             if (!(file.put((unsigned char)i)) || !file.write(reinterpret_cast<const char*>(&(Tab[i])), sizeof(Tab[i]))) {
-                return -2;
+                return ERROR_PUT_TO_FILE;
             }
         }
     }
@@ -205,18 +240,18 @@ streampos read_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int Tab_size
     if (!Tab) {
         Tab = create_Tab();
         if (!Tab) {
-            return 0;
+            return -3;
         }
     }
-    unsigned char real_Tab_length = 0;
+    unsigned int real_Tab_length = 0;
     if (!(file.get(reinterpret_cast<char&>(real_Tab_length)))) {
-        return -2;
+        return ERROR_GET_FROM_FILE;
     }
     real_Tab_length++;
     unsigned char j = 0;
     for (int i = 0; i < real_Tab_length; i++) {
         if (!(file.get(reinterpret_cast<char&>(j))) || !file.read(reinterpret_cast<char*>(&(Tab[j])), sizeof(Tab[j]))) {
-            return -2;
+            return ERROR_GET_FROM_FILE;
         }
     }
     return file.tellg();
@@ -304,7 +339,7 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
     write_bit_to_byte(bit, byte, current_position_into_byte);
     if (current_position_into_byte == 8) {
         if (!(file.put(byte))) {
-            return -1;
+            return ERROR_PUT_TO_FILE;
         }
         byte = 0;
         current_position_into_byte = 0;
@@ -313,7 +348,7 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
         write_bit_to_byte(!bit, byte, current_position_into_byte);
         if (current_position_into_byte == 8) {
             if (!(file.put(byte))) {
-                return -1;
+                return ERROR_PUT_TO_FILE;
             }
             byte = 0;
             current_position_into_byte = 0;
@@ -321,7 +356,7 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
     }
     if (current_position_into_byte != 8) {
         if (!(file.put(byte))) {
-            return -1;
+            return ERROR_PUT_TO_FILE;
         }
         file.seekp(-1, std::ios::cur);
     }
@@ -334,12 +369,15 @@ char read_bit_from_file(ifstream& file, unsigned char& current_position_into_byt
     unsigned char byte = 0;
     char end_of_file = 0;
     if (!(file.get(reinterpret_cast<char&>(byte)))) {
-        return -1;
+        return ERROR_GET_FROM_FILE;
     }
 
     if (!(file.get(end_of_file))) {
-        if (current_position_into_byte > (7 - tail_length)) {
+        if (current_position_into_byte == (7 - tail_length)) {
             return -1;
+        }
+        else if (current_position_into_byte > (7 - tail_length)) {
+            return ERROR_GET_FROM_FILE;
         }
         file.clear();
     }
@@ -360,10 +398,10 @@ char read_bit_from_file(ifstream& file, unsigned char& current_position_into_byt
     return bit;
 }
 
-
+#define GENERAL_ERROR 0
 int encode(const char* filepath, const char* filepath_new) {
     if (!filepath || !filepath_new) {
-        return 0;
+        return GENERAL_ERROR;
     }
     size_t* interval_Tab = nullptr;
     size_t* frequencies_Tab = nullptr;
@@ -379,7 +417,7 @@ int encode(const char* filepath, const char* filepath_new) {
     unsigned long long h_previous = full;
     unsigned long long l_current = 0;
     unsigned long long h_current = 0;
-    unsigned char j = 0;
+    unsigned int j = 0;
     bool flag = 0;
     size_t bits_to_follow = 0;
     unsigned char byte = 0;
@@ -399,25 +437,28 @@ int encode(const char* filepath, const char* filepath_new) {
 
         file_size = get_file_size(file);
         if (file_size < 0) {
-            throw 0;
+            throw GENERAL_ERROR;
+        }
+        else if (file_size == 0) {
+            throw 1;
         }
         if (!file_new.write(reinterpret_cast<const char*>(&file_size), sizeof(file_size))) {
-            throw 0;
+            throw GENERAL_ERROR;
         }
 
         if (fill_frequencies_Tab_from_file(file, frequencies_Tab, frequencies_Tab_size) <= 0) {
-            throw 0;
+            throw GENERAL_ERROR;
         }
         file_new_position_for_tail = write_Tab_to_file(file_new, frequencies_Tab);
         if (file_new_position_for_tail < 0) {
-            throw 0;
+            throw GENERAL_ERROR;
         }
         delitel = fill_interval_Tab_from_frequencies_Tab(frequencies_Tab, frequencies_Tab_size, interval_Tab, interval_Tab_size);
         if (delitel == 0) {
-            throw 0;
+            throw GENERAL_ERROR;
         }
         if (!file.get(reinterpret_cast<char&>(symbol))) {
-            throw 0;
+            throw GENERAL_ERROR;
         }
         size_t remain_bits = bits_quantity - 1;
         do {
@@ -431,14 +472,14 @@ int encode(const char* filepath, const char* filepath_new) {
                     remain_bits = bits_quantity - bits_to_follow - 2;
                     tail_length = write_bits_plus_follow_to_file(file_new, 0, bits_to_follow, byte, current_position_into_byte);
                     if (tail_length < 0 || tail_length > 8) {
-                        throw 0;
+                        throw GENERAL_ERROR;
                     }
                 }
                 else if (l_current >= half) {
                     remain_bits = bits_quantity - bits_to_follow - 2;
                     tail_length = write_bits_plus_follow_to_file(file_new, 1, bits_to_follow, byte, current_position_into_byte);
                     if (tail_length < 0 || tail_length > 8) {
-                        throw 0;
+                        throw GENERAL_ERROR;
                     }
                     l_current -= half;
                     h_current -= half;
@@ -472,11 +513,11 @@ int encode(const char* filepath, const char* filepath_new) {
             tail_length = write_bits_plus_follow_to_file(file_new, 1, bits_to_follow, byte, current_position_into_byte);
         }
         if (file.bad() && !file.eof() && file.fail()) {
-            throw -1;
+            throw GENERAL_ERROR;
         }
         if (tail_length < 8) {
             if (close_file(file_new) < 0) {
-                throw - 2;
+                throw ERROR_CLOSE_FILE;
             }
             ifstream file_new_read;
             is_error_with_function_for_file = open_file(filepath_new, file_new_read, ios::binary);
@@ -486,13 +527,13 @@ int encode(const char* filepath, const char* filepath_new) {
             file_new_read.seekg(file_new_position_for_tail);
             byte = 0;
             if (!file_new_read.get(reinterpret_cast<char&>(byte))) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
 
             tail_length = tail_length << 5;
             byte = byte | tail_length;
             if (close_file(file_new_read) < 0) {
-                throw - 2;
+                throw ERROR_CLOSE_FILE;
             }
             is_error_with_function_for_file = open_file(filepath_new, file_new, ios::in | ios::out | ios::binary);
             if (is_error_with_function_for_file < 0) {
@@ -500,56 +541,55 @@ int encode(const char* filepath, const char* filepath_new) {
             }
             file_new.seekp(file_new_position_for_tail);
             if (!(file_new.put(byte))) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
         }
         if (close_file(file) < 0 || close_file(file_new) < 0) {
-            throw -2;
+            throw ERROR_CLOSE_FILE;
         }
         return 1;
     }
-    catch (int error_flag) {
+    catch (int return_value) {
         if (file_new.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
             }
         }
         if (file.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
                 if (!remove(filepath_new)) {
-                    error_flag = -3;
+                    return_value = ERROR_REMOVE_FILE;
                 }
             }
         }
         delete_Tab(frequencies_Tab);
         delete_Tab(interval_Tab);
-        return error_flag;
+        return return_value;
     }
     catch (...) {
-        int error_flag = 0;
+        int return_value = GENERAL_ERROR;
         if (file_new.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
             }
         }
         if (file.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
                 if (!remove(filepath_new)) {
-                    error_flag = -3;
+                    return_value = ERROR_REMOVE_FILE;
                 }
             }
         }
         delete_Tab(frequencies_Tab);
         delete_Tab(interval_Tab);
-        return error_flag;
+        return return_value;
     }
 }
-
 int decode(const char* filepath, const char* filepath_new) {
     if (!filepath || !filepath_new) {
-        return 0;
+        return GENERAL_ERROR;
     }
     size_t* interval_Tab = nullptr;
     size_t* frequencies_Tab = nullptr;
@@ -585,30 +625,33 @@ int decode(const char* filepath, const char* filepath_new) {
         }
 
         if (!file.read(reinterpret_cast<char*>(&file_size), sizeof(file_size))) {
-            throw 0;
+            if (file.bad() && !file.eof() && file.fail()) {
+                throw GENERAL_ERROR;
+            }
+            throw 1;
         }
 
         file_new_position_for_tail = read_Tab_from_file(file, frequencies_Tab);
         if (file_new_position_for_tail < 0) {
-            throw 0;
+            throw GENERAL_ERROR;
         }
 
         delitel = fill_interval_Tab_from_frequencies_Tab(frequencies_Tab, frequencies_Tab_size, interval_Tab, interval_Tab_size);
         if (delitel == 0) {
-            throw 0;
+            throw GENERAL_ERROR;
         }
 
         for (int i = 0; i < 3; i++) {
             bit = read_bit_from_file(file, current_position_into_byte, tail_length);
             if (bit < 0) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
             tail_length += tail_length + bit;
         }
         for (int i = 0; i < bits_quantity; i++) {
             bit = read_bit_from_file(file, current_position_into_byte, tail_length);
             if (bit < 0) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
             value += value + bit;
         }
@@ -618,16 +661,16 @@ int decode(const char* filepath, const char* filepath_new) {
             freq = (((unsigned long long)value - l_previous + 1) * delitel - 1) / (h_previous - l_previous + 1);
             for (j = 1; interval_Tab[j] <= freq; j++);
             if (j >= interval_Tab_size) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
 
             symbol = get_realative_symbol_for_index(frequencies_Tab, frequencies_Tab_size, j);
             if (symbol < 0) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
 
             if (!file_new.put((unsigned char)symbol)) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
             count++;
 
@@ -661,7 +704,7 @@ int decode(const char* filepath, const char* filepath_new) {
                         continue;
                     }
                     else {
-                        throw 0;
+                        throw GENERAL_ERROR;
                     }
                 }
                 value += value + bit;
@@ -673,63 +716,70 @@ int decode(const char* filepath, const char* filepath_new) {
             freq = (((unsigned long long)value - l_previous + 1) * delitel - 1) / (h_previous - l_previous + 1);
             for (j = 1; interval_Tab[j] <= freq; j++);
             if (j >= interval_Tab_size) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
 
             symbol = get_realative_symbol_for_index(frequencies_Tab, frequencies_Tab_size, j);
             if (symbol < 0) {
-                throw 0;
+                throw GENERAL_ERROR;
             }
             while (count < file_size) {
                 if (!file_new.put((unsigned char)symbol)) {
-                    throw 0;
+                    throw GENERAL_ERROR;
                 }
                 count++;
             }
         }
         if (file.bad() && !file.eof() && file.fail()) {
-            throw -1;
+            throw GENERAL_ERROR;
         }
         if (close_file(file) < 0 || close_file(file_new) < 0) {
-            throw - 2;
+            throw ERROR_CLOSE_FILE;
         }
         return 1;
     }
-    catch (int error_flag) {
+    catch (int return_value) {
         if (file_new.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
             }
         }
         if (file.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
                 if (!remove(filepath_new)) {
-                    error_flag = -3;
+                    return_value = ERROR_REMOVE_FILE;
                 }
             }
         }
         delete_Tab(frequencies_Tab);
         delete_Tab(interval_Tab);
-        return error_flag;
+        return return_value;
     }
     catch (...) {
-        int error_flag = 0;
+        int return_value = GENERAL_ERROR;
         if (file_new.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
             }
         }
         if (file.is_open()) {
             if (close_file(file_new) < 0) {
-                error_flag = -2;
+                return_value = ERROR_CLOSE_FILE;
                 if (!remove(filepath_new)) {
-                    error_flag = -3;
+                    return_value = ERROR_REMOVE_FILE;
                 }
             }
         }
         delete_Tab(frequencies_Tab);
         delete_Tab(interval_Tab);
-        return error_flag;
+        return return_value;
     }
 }
+#undef GENERAL_ERROR
+#undef ERROR_OPEN_FILE
+#undef ERROR_CLOSE_FILE
+#undef ERROR_REMOVE_FILE
+#undef ERROR_POSITION_INTO_FILE
+#undef ERROR_PUT_TO_FILE
+#undef ERROR_GET_FROM_FILE
