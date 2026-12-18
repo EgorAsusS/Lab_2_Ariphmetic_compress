@@ -29,7 +29,7 @@ streampos write_Tab_to_file(ofstream& file, size_t* Tab, unsigned int Tab_size =
 streampos read_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int Tab_size = size_of_Tab);
 
 size_t fill_interval_Tab_from_frequencies_Tab(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, size_t*& interval_Tab, unsigned int& interval_Tab_size);
-unsigned int get_realative_index_for_symbol(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, unsigned char symbol);
+int get_realative_index_for_symbol(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, unsigned char symbol);
 int get_realative_symbol_for_index(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, unsigned int index);
 void write_bit_to_byte(bool bit, unsigned char& byte, unsigned char& current_position_into_byte);
 char read_bit_from_byte(unsigned char& byte, unsigned char& current_position_into_byte);
@@ -42,59 +42,120 @@ int decode(const char* filepath, const char* filepath_new);
 int main() {
     clock_t start = clock();
     clock_t finish = clock();
-    string filenames[] = {
-        "254_symbols.txt",
-        "255_symbols.txt",
-        "256_symbols.txt",
-        "empty_file.txt",
-        "english_text.txt",
-        "russian_text.txt",
-        "similar_symbols.txt",
-        "tail_1.txt",
-        "tail_7.txt",
-        "two_symbols.txt",
-        "three_symbols.txt"
-    };
-    for (int i = 0; i < sizeof(filenames)/sizeof(string); i++) {
-        string _source = "source_" + filenames[i];
-        string _encode = "encode_" + filenames[i];
-        string _decode = "decode_" + filenames[i];
-        const char* _s = _source.c_str();
-        const char* _e = _encode.c_str();
-        const char* _d = _decode.c_str();
-        start = clock();
-        encode(_s, _e);
-        finish = clock();
-        cout << i + 1 << endl;
-        cout << "encode: " << (double)((finish - start) / 1000.0) << endl;
-        start = clock();
-        decode(_e, _d);
-        finish = clock();
-        cout << "decode: " << (double)((finish - start) / 1000.0) << endl;
-    }
+    streampos source_file_size = 0;
+    streampos destination_file_size = 0;
 
-    //int flag = 0;
-    //char mode = 0;
-    //char source[size] = { 0 };
-    //char destination[size] = { 0 };
-    //while (mode != 'e' && mode != 'd') {
-    //    cout << "Change if you want to encode(e) or decode(d) your file. Input 'e' or 'd': " << endl;
-    //    cin >> mode;
+    // auto-tests
+    //string filenames[] = {
+    //    "254_symbols.txt",
+    //    "255_symbols.txt",
+    //    "256_symbols.txt",
+    //    "empty_file.txt",
+    //    "english_text.txt",
+    //    "russian_text.txt",
+    //    "similar_symbols.txt",
+    //    "tail_1.txt",
+    //    "tail_7.txt",
+    //    "two_symbols.txt",
+    //    "three_symbols.txt"
+    //};
+    //for (int i = 0; i < sizeof(filenames)/sizeof(string); i++) {
+    //    string _source = "source_" + filenames[i];
+    //    string _encode = "encode_" + filenames[i];
+    //    string _decode = "decode_" + filenames[i];
+    //    const char* _s = _source.c_str();
+    //    const char* _e = _encode.c_str();
+    //    const char* _d = _decode.c_str();
+    //    start = clock();
+    //    if (encode(_s, _e) <= 0) {
+    //        return 1;
+    //    }
+    //    finish = clock();
+    //    cout << i + 1 << endl;
+    //    source_file_size = get_file_size(_s);
+    //    destination_file_size = get_file_size(_e);
+    //    if (source_file_size < 0 || destination_file_size < 0) {
+    //        return 3;
+    //    }
+    //    cout << "spent time: " << (double)((finish - start) / 1000.0) << endl;
+    //    cout << "source file size: " << source_file_size << " bytes" << endl;
+    //    cout << "encoded file size: " << destination_file_size << " bytes" << endl;
+    //    cout << "compression ratio: " << (double)source_file_size / (double)destination_file_size << endl;
+    //    cout << endl;
+    //    start = clock();
+    //    if (decode(_e, _d) <= 0) {
+    //        return 2;
+    //    }
+    //    finish = clock();
+    //    source_file_size = get_file_size(_e);
+    //    destination_file_size = get_file_size(_d);
+    //    if (source_file_size < 0 || destination_file_size < 0) {
+    //        return 3;
+    //    }
+    //    cout << "spent time: " << (double)((finish - start) / 1000.0) << endl;
+    //    cout << "source file size: " << source_file_size << " bytes" << endl;
+    //    cout << "decoded file size: " << destination_file_size << " bytes" << endl;
+    //    cout << endl;
     //}
-    //cin.ignore();
-    //cout << "Input source's filepath: " << endl;
-    //cin.getline(source, size);
-    //cout << "Input destination's filepath: " << endl;
-    //cin.getline(destination, size);
-    //if (mode == 'e') {
-    //    flag = encode(source, destination);
-    //    cout << get_file_size(source) << endl;
-    //    cout << get_file_size(destination) << endl;
-    //}
-    //else {
-    //    flag = decode(source, destination);
-    //}
-    return 1;
+
+    // main mode
+    int flag = 0;
+    char mode = 0;
+    string source;
+    string destination;
+    while (mode != 'e' && mode != 'd') {
+        cout << "Change if you want to encode(e) or decode(d) your file. Input 'e' or 'd': " << endl;
+        cin >> mode;
+    }
+    cin.ignore();
+    cout << "Input source's filepath: " << endl;
+    getline(cin, source);
+    cout << "Input destination's filepath: " << endl;
+    getline(cin, destination);
+    const char* _s = source.c_str();
+    const char* _d = destination.c_str();
+    if (mode == 'e') {
+        start = clock();
+        flag = encode(_s, _d);
+        finish = clock();
+        source_file_size = get_file_size(_s);
+        destination_file_size = get_file_size(_d);
+        if (source_file_size < 0 || destination_file_size < 0) {
+            cerr << "Error occured while getting file size" << endl;
+            return 5;
+        }
+    }
+    else {
+        start = clock();
+        flag = decode(_s, _d);
+        finish = clock();
+    }
+    if (flag == 1) {
+        cout << "successful" << endl;
+        cout << "spent time: " << (double)((finish - start) / 1000.0) << endl;
+        if (mode == 'e') {
+            cout << "source file size: " << source_file_size << " bytes" << endl;
+            cout << "encoded file size: " << destination_file_size << " bytes" << endl;
+            cout << "compression ratio: " << (double)source_file_size / (double)destination_file_size << endl;
+        }
+        return 0;
+    }
+    else if (flag == -1) {
+        cerr << "Error occured while openning file" << endl;
+        return 1;
+    }
+    else if (flag == -2) {
+        cerr << "Error occured while closing file" << endl;
+        return 2;
+    }
+    else if (flag == -3) {
+        cerr << "Error occured while removing file" << endl;
+        return 3;
+    }
+    else {
+        cerr << "Error of reading, writing, moving onto file or other error";
+        return 4;
+    }
 }
 #define ERROR_OPEN_FILE -1
 #define ERROR_CLOSE_FILE -2
@@ -280,9 +341,9 @@ size_t fill_interval_Tab_from_frequencies_Tab(size_t* frequencies_Tab, unsigned 
     }
     return interval_Tab[i - 1];
 }
-unsigned int get_realative_index_for_symbol(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, unsigned char symbol) {
+int get_realative_index_for_symbol(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, unsigned char symbol) {
     if (!frequencies_Tab || !frequencies_Tab_size) {
-        return 0;
+        return -1;
     }
     int j = 0;
     bool is_input_symbol = 1;
@@ -417,7 +478,7 @@ int encode(const char* filepath, const char* filepath_new) {
     unsigned long long h_previous = full;
     unsigned long long l_current = 0;
     unsigned long long h_current = 0;
-    unsigned int j = 0;
+    int j = 0;
     bool flag = 0;
     size_t bits_to_follow = 0;
     unsigned char byte = 0;
@@ -463,6 +524,9 @@ int encode(const char* filepath, const char* filepath_new) {
         size_t remain_bits = bits_quantity - 1;
         do {
             j = get_realative_index_for_symbol(frequencies_Tab, frequencies_Tab_size, symbol);
+            if (j < 0) {
+                throw GENERAL_ERROR;
+            }
 
             l_current = l_previous + interval_Tab[j - 1] * (h_previous - l_previous + 1) / delitel;
             h_current = l_previous + interval_Tab[j] * (h_previous - l_previous + 1) / delitel - 1;
