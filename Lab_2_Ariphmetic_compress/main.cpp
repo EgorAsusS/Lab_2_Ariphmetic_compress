@@ -2,16 +2,16 @@
 #include <fstream>
 #include <string>
 #define size_of_Tab 256
+//#define bits_quantity 16
 //#define first_quarter 16384
 //#define half 32768
 //#define third_quarter 49152
 //#define full 65535
-//#define bits_quantity 16
+#define bits_quantity 32
 #define first_quarter 1'073'741'824
 #define half 2'147'483'648
 #define third_quarter 3'221'225'472
 #define full 4'294'967'295
-#define bits_quantity 32
 using namespace std;
 
 template <class stream_type> int close_file(stream_type& file);
@@ -31,6 +31,7 @@ streampos read_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int Tab_size
 size_t fill_interval_Tab_from_frequencies_Tab(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, size_t*& interval_Tab, unsigned int& interval_Tab_size);
 int get_realative_index_for_symbol(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, unsigned char symbol);
 int get_realative_symbol_for_index(size_t* frequencies_Tab, unsigned int frequencies_Tab_size, unsigned int index);
+
 void write_bit_to_byte(bool bit, unsigned char& byte, unsigned char& current_position_into_byte);
 char read_bit_from_byte(unsigned char& byte, unsigned char& current_position_into_byte);
 char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_follow, unsigned char& byte, unsigned char& current_position_into_byte);
@@ -161,8 +162,8 @@ int main() {
 #define ERROR_CLOSE_FILE -2
 #define ERROR_REMOVE_FILE -3
 #define ERROR_POSITION_INTO_FILE -4
-#define ERROR_PUT_TO_FILE -2
-#define ERROR_GET_FROM_FILE -2
+#define ERROR_WRITE_TO_FILE -2
+#define ERROR_READ_FROM_FILE -2
 
 template <class stream_type> int close_file(stream_type& file) {
     try {
@@ -192,7 +193,7 @@ template <class stream_type> int open_file(const char* filepath, stream_type& fi
 
 streampos get_file_size(ifstream& file) {
     if (!file.is_open() || file.fail()) {
-        return ERROR_OPEN_FILE;
+        return -1;
     }
     streampos position_into_file = file.tellg();
     if (position_into_file < 0) {
@@ -246,7 +247,7 @@ unsigned int get_non_empty_Tab_elements_number(size_t*& Tab, unsigned int Tab_si
 
 int fill_frequencies_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int& Tab_size) {
     if (!file.is_open() || file.fail()) {
-        return ERROR_OPEN_FILE;
+        return -1;
     }
     if (!Tab) {
         Tab = create_Tab();
@@ -283,12 +284,12 @@ streampos write_Tab_to_file(ofstream& file, size_t* Tab, unsigned int Tab_size) 
     unsigned int real_Tab_length = get_non_empty_Tab_elements_number(Tab, 256);
     real_Tab_length--;
     if (!file.put((unsigned char)real_Tab_length)) {
-        return ERROR_PUT_TO_FILE;
+        return ERROR_WRITE_TO_FILE;
     }
     for (int i = 0; i < Tab_size; i++) {
         if (Tab[i]) {
             if (!(file.put((unsigned char)i)) || !file.write(reinterpret_cast<const char*>(&(Tab[i])), sizeof(Tab[i]))) {
-                return ERROR_PUT_TO_FILE;
+                return ERROR_WRITE_TO_FILE;
             }
         }
     }
@@ -306,13 +307,13 @@ streampos read_Tab_from_file(ifstream& file, size_t*& Tab, unsigned int Tab_size
     }
     unsigned int real_Tab_length = 0;
     if (!(file.get(reinterpret_cast<char&>(real_Tab_length)))) {
-        return ERROR_GET_FROM_FILE;
+        return ERROR_READ_FROM_FILE;
     }
     real_Tab_length++;
     unsigned char j = 0;
     for (int i = 0; i < real_Tab_length; i++) {
         if (!(file.get(reinterpret_cast<char&>(j))) || !file.read(reinterpret_cast<char*>(&(Tab[j])), sizeof(Tab[j]))) {
-            return ERROR_GET_FROM_FILE;
+            return ERROR_READ_FROM_FILE;
         }
     }
     return file.tellg();
@@ -380,6 +381,9 @@ int get_realative_symbol_for_index(size_t* frequencies_Tab, unsigned int frequen
 }
 
 void write_bit_to_byte(bool bit, unsigned char& byte, unsigned char& current_position_into_byte) {
+    if (current_position_into_byte >= 8) {
+        current_position_into_byte = 0;
+    }
     unsigned char mask = 1;
     if (bit) {
         mask = mask << (7 - current_position_into_byte);
@@ -388,6 +392,9 @@ void write_bit_to_byte(bool bit, unsigned char& byte, unsigned char& current_pos
     current_position_into_byte++;
 }
 char read_bit_from_byte(unsigned char& byte, unsigned char& current_position_into_byte) {
+    if (current_position_into_byte >= 8) {
+        current_position_into_byte = 0;
+    }
     unsigned char mask = 1;
     mask = mask << (7 - current_position_into_byte);
     current_position_into_byte++;
@@ -400,7 +407,7 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
     write_bit_to_byte(bit, byte, current_position_into_byte);
     if (current_position_into_byte == 8) {
         if (!(file.put(byte))) {
-            return ERROR_PUT_TO_FILE;
+            return ERROR_WRITE_TO_FILE;
         }
         byte = 0;
         current_position_into_byte = 0;
@@ -409,7 +416,7 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
         write_bit_to_byte(!bit, byte, current_position_into_byte);
         if (current_position_into_byte == 8) {
             if (!(file.put(byte))) {
-                return ERROR_PUT_TO_FILE;
+                return ERROR_WRITE_TO_FILE;
             }
             byte = 0;
             current_position_into_byte = 0;
@@ -417,7 +424,7 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
     }
     if (current_position_into_byte != 8) {
         if (!(file.put(byte))) {
-            return ERROR_PUT_TO_FILE;
+            return ERROR_WRITE_TO_FILE;
         }
         file.seekp(-1, std::ios::cur);
     }
@@ -430,7 +437,7 @@ char read_bit_from_file(ifstream& file, unsigned char& current_position_into_byt
     unsigned char byte = 0;
     char end_of_file = 0;
     if (!(file.get(reinterpret_cast<char&>(byte)))) {
-        return ERROR_GET_FROM_FILE;
+        return ERROR_READ_FROM_FILE;
     }
 
     if (!(file.get(end_of_file))) {
@@ -438,7 +445,7 @@ char read_bit_from_file(ifstream& file, unsigned char& current_position_into_byt
             return -1;
         }
         else if (current_position_into_byte > (7 - tail_length)) {
-            return ERROR_GET_FROM_FILE;
+            return ERROR_READ_FROM_FILE;
         }
         file.clear();
     }
@@ -845,5 +852,5 @@ int decode(const char* filepath, const char* filepath_new) {
 #undef ERROR_CLOSE_FILE
 #undef ERROR_REMOVE_FILE
 #undef ERROR_POSITION_INTO_FILE
-#undef ERROR_PUT_TO_FILE
-#undef ERROR_GET_FROM_FILE
+#undef ERROR_WRITE_TO_FILE
+#undef ERROR_READ_FROM_FILE
