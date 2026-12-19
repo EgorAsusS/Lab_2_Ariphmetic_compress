@@ -55,10 +55,11 @@ int main() {
     //    "english_text.txt",
     //    "russian_text.txt",
     //    "similar_symbols.txt",
+    //    "tail_0.txt",
     //    "tail_1.txt",
     //    "tail_7.txt",
     //    "two_symbols.txt",
-    //    "three_symbols.txt"
+    //    "three_symbols.txt",
     //};
     //for (int i = 0; i < sizeof(filenames)/sizeof(string); i++) {
     //    string _source = "source_" + filenames[i];
@@ -81,7 +82,12 @@ int main() {
     //    cout << "spent time: " << (double)((finish - start) / 1000.0) << endl;
     //    cout << "source file size: " << source_file_size << " bytes" << endl;
     //    cout << "encoded file size: " << destination_file_size << " bytes" << endl;
-    //    cout << "compression ratio: " << (double)source_file_size / (double)destination_file_size << endl;
+    //    if (source_file_size) {
+    //        cout << "compression ratio: " << (double)source_file_size / (double)destination_file_size << endl;
+    //    }
+    //    else {
+    //        cout << "compression ratio: none" << endl;
+    //    }
     //    cout << endl;
     //    start = clock();
     //    if (decode(_e, _d) <= 0) {
@@ -137,7 +143,12 @@ int main() {
         if (mode == 'e') {
             cout << "source file size: " << source_file_size << " bytes" << endl;
             cout << "encoded file size: " << destination_file_size << " bytes" << endl;
-            cout << "compression ratio: " << (double)source_file_size / (double)destination_file_size << endl;
+            if (source_file_size) {
+                cout << "compression ratio: " << (double)source_file_size / (double)destination_file_size << endl;
+            }
+            else {
+                cout << "compression ratio: none" << endl;
+            }
         }
         return 0;
     }
@@ -422,13 +433,16 @@ char write_bits_plus_follow_to_file(ofstream& file, bool bit, size_t& bits_to_fo
             current_position_into_byte = 0;
         }
     }
-    if (current_position_into_byte != 8) {
+    if (current_position_into_byte != 0) {
         if (!(file.put(byte))) {
             return ERROR_WRITE_TO_FILE;
         }
         file.seekp(-1, std::ios::cur);
+        return (8 - current_position_into_byte);
     }
-    return (8 - current_position_into_byte);
+    else {
+        return 0;
+    }
 }
 char read_bit_from_file(ifstream& file, unsigned char& current_position_into_byte, unsigned char tail_length) {
     if (!file.is_open() || file.fail() || current_position_into_byte > 7) {
@@ -586,7 +600,7 @@ int encode(const char* filepath, const char* filepath_new) {
         if (file.bad() && !file.eof() && file.fail()) {
             throw GENERAL_ERROR;
         }
-        if (tail_length < 8) {
+        if (tail_length != 0) {
             if (close_file(file_new) < 0) {
                 throw ERROR_CLOSE_FILE;
             }
@@ -722,7 +736,10 @@ int decode(const char* filepath, const char* filepath_new) {
         for (int i = 0; i < bits_quantity; i++) {
             bit = read_bit_from_file(file, current_position_into_byte, tail_length);
             if (bit < 0) {
-                throw GENERAL_ERROR;
+                if (i != 31) {
+                    throw GENERAL_ERROR;
+                }
+                continue;
             }
             value += value + bit;
         }
